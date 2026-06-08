@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="SoftwareRenderer/SoftwareRenderer.vcxproj" Id="ec3e24d1-ce2f-48c9-98c2-21202337da3c" />
+</Solution>
