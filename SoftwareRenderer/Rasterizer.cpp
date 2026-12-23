@@ -30,8 +30,7 @@ Vec3 barycentricCoords(Vec2 vertexA, Vec2 vertexB, Vec2 vertexC, Vec2 point) {
 }
 
 // drawTriangle will draw a filled triangle using barycentric coordinates
-// it will also take a depthBuffer to determine whether the triangle gets drawn in the first place,
-// and colors for each vertex to create Gouraud shading
+// it will also take a depthBuffer to determine whether the triangle gets drawn in the first place
 void drawTriangle(std::vector<uint32_t>& pixelBuffer, std::vector<float>& depthBuffer,
     Vertex vertexA, Vertex vertexB, Vertex vertexC,
     const Texture& texture) {
