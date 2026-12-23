@@ -47,4 +47,13 @@ struct Texture {
 
 		return pixels[y * width + x];
 	}
+
+	void makeCheckerboard(int size = 64, int square = 8) {
+		width = height = size;
+		pixels.resize(size * size);
+		for (int y = 0; y < size; y++)
+			for (int x = 0; x < size; x++)
+				pixels[y * size + x] =
+				((x / square + y / square) % 2) ? 0xFFFFFFFF : 0x20202020;
+	}
 };
