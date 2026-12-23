@@ -3,31 +3,6 @@
 #include "Rasterizer.h"
 #include "Renderer.h"
 
-// drawLine uses Bresenham's Line Algorithm
-// Given two points, we figure out which pixels to draw a line between them
-void drawLine(std::vector<uint32_t>& buffer, int x0, int y0, int x1, int y1, uint32_t color) {
-    // total distance from x/y0 to x/y1
-    int deltaX = abs(x1 - x0);
-    int deltaY = abs(y1 - y0);
-    // which way we're going
-    int stepX = (x0 < x1) ? 1 : -1;
-    int stepY = (y0 < y1) ? 1 : -1;
-    // Error is used to determine later if we're moving horizontally, vertically, or both
-    int error = deltaX - deltaY;
-
-    while (x0 != x1 || y0 != y1) {
-        // draw the first/next pixel
-        setPixel(buffer, x0, y0, color);
-
-        // determine the pixel movement and increment the steps
-        int scaledError = 2 * error;
-        if (scaledError > -deltaY) { error -= deltaY; x0 += stepX; }
-        if (scaledError < deltaX) { error += deltaX; y0 += stepY; }
-    }
-    // draw the final pixel
-    setPixel(buffer, x1, y1, color);
-}
-
 // barycentricCoords handles filling every pixel inside of a triangle
 // We take vertices and use them to test if it's inside a triangle
 Vec3 barycentricCoords(Vec2 vertexA, Vec2 vertexB, Vec2 vertexC, Vec2 point) {
@@ -59,7 +34,7 @@ Vec3 barycentricCoords(Vec2 vertexA, Vec2 vertexB, Vec2 vertexC, Vec2 point) {
 // and colors for each vertex to create Gouraud shading
 void drawTriangle(std::vector<uint32_t>& pixelBuffer, std::vector<float>& depthBuffer,
     Vertex vertexA, Vertex vertexB, Vertex vertexC,
-    Texture texture) {
+    const Texture& texture) {
     // find our bound area
     int minX = (int)std::min({ vertexA.position.x, vertexB.position.x, vertexC.position.x });
     int maxX = (int)std::max({ vertexA.position.x, vertexB.position.x, vertexC.position.x });
