@@ -2,6 +2,7 @@
 
 A 3D software renderer built from scratch in C++ using SDL2. No graphics API — every pixel is computed on the CPU.
 
+![Demo](demo.gif)
 ![Software Renderer Screenshot](screenshot.png)
 
 ## What This Demonstrates
@@ -24,6 +25,17 @@ The renderer implements the standard 3D pipeline manually:
 4. Triangles are rasterized using barycentric coordinates
 5. Each pixel is depth-tested against a z-buffer before writing
 6. UV coordinates are interpolated with perspective correction and sampled from a texture
+
+## Performance Note
+
+The rasterizer originally passed the texture by value, copying the whole image once per triangle. Passing it by const reference removed that cost.
+Frame generation currently sits at around 4ms.
+
+## Building
+1. Open SoftwareRenderer.slnx in Visual Studio
+2. Restore NuGet packages (this installs SDL2)
+3. Select Release and x64
+4. Run from Visual Studio so the Assets folder is found
 
 ## Controls
 

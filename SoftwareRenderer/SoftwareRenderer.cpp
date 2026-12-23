@@ -90,6 +90,9 @@ int main(int argc, char* argv[])
     const float moveSpeed = 2.0f;  // units per second
     const float turnSpeed = 1.0f;  // radians per second
 
+    double totalMs = 0.0;
+    int frameCount = 0;
+
     while (running) {
         // Handle closing the window via the windows x button or pressing escape
         while (SDL_PollEvent(&event)) {
@@ -124,6 +127,8 @@ int main(int argc, char* argv[])
         Mat4 vp = Mat4::multiply(projection, view);
         Mat4 mvp = Mat4::multiply(vp, model);
 
+        Uint64 drawStart = SDL_GetPerformanceCounter();
+
         if (modelIndices.size() > 0) {
             for (int i = 0; i + 2 < modelIndices.size(); i += 3) {
                 Vertex a = { modelVerts[modelIndices[i]].position,   modelVerts[modelIndices[i]].uv };
@@ -141,6 +146,15 @@ int main(int argc, char* argv[])
 
                 clipAndDrawTriangle(pixelBuffer, depthBuffer, a, b, c, mvp, groundTexture);
             }
+        }
+
+        totalMs += (SDL_GetPerformanceCounter() - drawStart) * 1000.0 / SDL_GetPerformanceFrequency();
+        if (++frameCount == 100) {
+            char title[64];
+            SDL_snprintf(title, sizeof(title), "Software Renderer - %.2f ms", totalMs / frameCount);
+            SDL_SetWindowTitle(window, title);
+            totalMs = 0.0;
+            frameCount = 0;
         }
 
         //Vertex vertexA = { { -0.5f, -0.5f, 0.0f }, {0.0f, 1.0f } };
