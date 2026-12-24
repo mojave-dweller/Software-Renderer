@@ -3,6 +3,7 @@
 A 3D software renderer built from scratch in C++ using SDL2. No graphics API — every pixel is computed on the CPU.
 
 ![Demo](demo.gif)
+
 ![Software Renderer Screenshot](screenshot.png)
 
 ## What This Demonstrates
@@ -46,10 +47,6 @@ Frame generation currently sits at around 4ms.
 | Q/E | Move up/down |
 | Arrow keys | Look around |
 | Escape | Quit |
-
-## Building
-
-Requires SDL2 (included via NuGet). Open the Visual Studio solution and build in Release mode for best performance.
 
 ## Known Limitations
 
