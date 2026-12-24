@@ -28,7 +28,7 @@ The renderer implements the standard 3D pipeline manually:
 ## Performance Note
 
 The rasterizer originally passed the texture by value, copying the whole image once per triangle. Passing it by const reference removed that cost.
-Frame generation currently sits at around 4ms.
+Frame generation currently sits at around 2-4ms at 800x600.
 
 ## Building
 1. Open SoftwareRenderer.slnx in Visual Studio
