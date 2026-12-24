@@ -4,8 +4,6 @@ A 3D software renderer built from scratch in C++ using SDL2. No graphics API —
 
 ![Demo](demo.gif)
 
-![Software Renderer Screenshot](screenshot.png)
-
 ## What This Demonstrates
 
 - **Full rendering pipeline implemented from scratch** — vertex transformation, rasterization, depth testing, and texture sampling without OpenGL, DirectX, or Vulkan
