@@ -40,7 +40,7 @@ int main(int argc, char* argv[])
     // Create the renderer and the frame buffer.
     // We'll use no special flags, and so therefore use the first video driver available (renderer)
     // We're gonna use the 32 bit color format update every frame upon loop, and every frame is the window
-    SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, 0);
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, 0);
     SDL_Texture* frameBuffer = SDL_CreateTexture(
         renderer,
         SDL_PIXELFORMAT_ARGB8888,
@@ -76,13 +76,13 @@ int main(int argc, char* argv[])
         modelIndices.clear();
         modelVerts = {
             // position               normal       uv
-            { {-0.5f, -0.5f, 0.0f}, {0, 0, 1}, {0.0f, 1.0f} },
-            { { 0.5f, -0.5f, 0.0f}, {0, 0, 1}, {1.0f, 1.0f} },
-            { { 0.0f,  0.5f, 0.0f}, {0, 0, 1}, {0.5f, 0.0f} },
+            { { -0.5f, -0.5f, 0.0f },{ 0, 0, 1 },{ 0.0f, 1.0f } },
+            { { 0.5f, -0.5f, 0.0f },{ 0, 0, 1 },{ 1.0f, 1.0f } },
+            { { 0.0f,  0.5f, 0.0f },{ 0, 0, 1 },{ 0.5f, 0.0f } },
 
-            { { 0.5f, -0.5f, 0.0f}, {0, 0, -1}, {0.0f, 1.0f} },
-            { {-0.5f, -0.5f, 0.0f}, {0, 0, -1}, {1.0f, 1.0f} },
-            { { 0.0f,  0.5f, 0.0f}, {0, 0, -1}, {0.5f, 0.0f} },
+            { { 0.5f, -0.5f, 0.0f },{ 0, 0, -1 },{ 0.0f, 1.0f } },
+            { { -0.5f, -0.5f, 0.0f },{ 0, 0, -1 },{ 1.0f, 1.0f } },
+            { { 0.0f,  0.5f, 0.0f },{ 0, 0, -1 },{ 0.5f, 0.0f } },
         };
     }
 
@@ -92,6 +92,10 @@ int main(int argc, char* argv[])
 
     double totalMs = 0.0;
     int frameCount = 0;
+
+    // direction from the surface toward the light (roughly unit length)
+    const Vec3 toLight = { 0.40f, 0.60f, 0.69f };
+    const float ambient = 0.25f;
 
     while (running) {
         // Handle closing the window via the windows x button or pressing escape
@@ -129,20 +133,31 @@ int main(int argc, char* argv[])
 
         Uint64 drawStart = SDL_GetPerformanceCounter();
 
+        // turn a loaded vertex into one the rasterizer can draw, lit
+        auto litVertex = [&](const ModelVertex& v) {
+            Vec4 n = Mat4::multiplyVec4(model, { v.normal.x, v.normal.y, v.normal.z, 0.0f });
+            float length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+            float diffuse = 0.0f;
+            if (length > 0.0f)
+                diffuse = std::max(0.0f, (n.x * toLight.x + n.y * toLight.y + n.z * toLight.z) / length);
+            float light = ambient + (1.0f - ambient) * diffuse;
+            return Vertex{ v.position, v.uv, 1.0f, light };
+            };
+
         if (modelIndices.size() > 0) {
             for (int i = 0; i + 2 < modelIndices.size(); i += 3) {
-                Vertex a = { modelVerts[modelIndices[i]].position,   modelVerts[modelIndices[i]].uv };
-                Vertex b = { modelVerts[modelIndices[i + 1]].position, modelVerts[modelIndices[i + 1]].uv };
-                Vertex c = { modelVerts[modelIndices[i + 2]].position, modelVerts[modelIndices[i + 2]].uv };
+                Vertex a = litVertex(modelVerts[modelIndices[i]]);
+                Vertex b = litVertex(modelVerts[modelIndices[i + 1]]);
+                Vertex c = litVertex(modelVerts[modelIndices[i + 2]]);
 
                 clipAndDrawTriangle(pixelBuffer, depthBuffer, a, b, c, mvp, groundTexture);
             }
         }
-        else{
+        else {
             for (int i = 0; i + 2 < modelVerts.size(); i += 3) {
-                Vertex a = { modelVerts[i].position, modelVerts[i].uv };
-                Vertex b = { modelVerts[i + 1].position, modelVerts[i + 1].uv };
-                Vertex c = { modelVerts[i + 2].position, modelVerts[i + 2].uv };
+                Vertex a = litVertex(modelVerts[i]);
+                Vertex b = litVertex(modelVerts[i + 1]);
+                Vertex c = litVertex(modelVerts[i + 2]);
 
                 clipAndDrawTriangle(pixelBuffer, depthBuffer, a, b, c, mvp, groundTexture);
             }

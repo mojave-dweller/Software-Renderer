@@ -8,6 +8,7 @@ A 3D software renderer built from scratch in C++ using SDL2. No graphics API —
 
 - **Full rendering pipeline implemented from scratch** — vertex transformation, rasterization, depth testing, and texture sampling without OpenGL, DirectX, or Vulkan
 - **Barycentric coordinate rasterization** with perspective-correct texture mapping
+- **Gouraud shading** with per-vertex diffuse and ambient lighting
 - **Z-buffer depth testing** for correct triangle occlusion
 - **Near-plane clipping** to handle geometry straddling the camera
 - **Back-face culling** for performance
@@ -23,12 +24,14 @@ The renderer implements the standard 3D pipeline manually:
 3. Vertices are projected to screen space via perspective divide
 4. Triangles are rasterized using barycentric coordinates
 5. Each pixel is depth-tested against a z-buffer before writing
-6. UV coordinates are interpolated with perspective correction and sampled from a texture
+6. UV coordinates and vertex lighting are interpolated with perspective correction
+7. The sampled texture color is scaled by the interpolated light
 
 ## Performance Note
 
 The rasterizer originally passed the texture by value, copying the whole image once per triangle. Passing it by const reference removed that cost.
-Frame generation currently sits at around 2-4ms at 800x600.
+Draw time is typically 2-10 ms at 800x600 (Release x64).
+
 
 ## Building
 1. Open SoftwareRenderer.slnx in Visual Studio
@@ -50,7 +53,7 @@ Frame generation currently sits at around 2-4ms at 800x600.
 
 - Performance scales with triangle screen coverage — large nearby meshes are slow
 - Z-fighting visible on models with coplanar geometry
-- No lighting — flat texture sampling only
+- A single fixed directional light, with no shadows or specular highlights
 
 ## Libraries Used
 

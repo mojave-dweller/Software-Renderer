@@ -29,6 +29,14 @@ Vec3 barycentricCoords(Vec2 vertexA, Vec2 vertexB, Vec2 vertexC, Vec2 point) {
     return { weightA, weightB, weightC };
 }
 
+// scale the red, green and blue channels, leaving alpha alone
+static uint32_t shade(uint32_t color, float light) {
+    uint32_t r = (uint32_t)(((color >> 16) & 0xFF) * light);
+    uint32_t g = (uint32_t)(((color >> 8) & 0xFF) * light);
+    uint32_t b = (uint32_t)((color & 0xFF) * light);
+    return (color & 0xFF000000) | (r << 16) | (g << 8) | b;
+}
+
 // drawTriangle will draw a filled triangle using barycentric coordinates
 // it will also take a depthBuffer to determine whether the triangle gets drawn in the first place
 void drawTriangle(std::vector<uint32_t>& pixelBuffer, std::vector<float>& depthBuffer,
@@ -78,7 +86,11 @@ void drawTriangle(std::vector<uint32_t>& pixelBuffer, std::vector<float>& depthB
                         weights.z * vertexC.uv.y * invWC) / interpInvW;
 
                     // get the color from the texture sample
-                    uint32_t finalColor = texture.sample(u, v);
+                    float light = (weights.x * vertexA.light * invWA +
+                        weights.y * vertexB.light * invWB +
+                        weights.z * vertexC.light * invWC) / interpInvW;
+
+                    uint32_t finalColor = shade(texture.sample(u, v), light);
 
                     setPixel(pixelBuffer, x, y, finalColor);
                     depthBuffer[y * SCREEN_WIDTH + x] = interpolatedZ;
@@ -93,161 +105,64 @@ Vec4 transformToClipSpace(const Vertex& vertex, const Mat4& mvp) {
     return Mat4::multiplyVec4(mvp, { vertex.position.x, vertex.position.y, vertex.position.z, 1.0f });
 }
 
+// a vertex in clip space, with everything that has to be clipped along with it
+struct ClipVertex { Vec4 pos; Vec2 uv; float light; };
+
 // this takes the clip space and transforms it to the screen
-Vertex clipSpaceToScreen(const Vec4& clip, const Vec2& uv) {
+Vertex clipSpaceToScreen(const ClipVertex& v) {
     // Divide the perspective
-    float inverseW = 1.0f / clip.w;
+    float inverseW = 1.0f / v.pos.w;
 
     // take the perspective and map it to screen coordinats
-    float screenX = (clip.x * inverseW + 1.0f) * 0.5f * SCREEN_WIDTH;
-    float screenY = (1.0f - clip.y * inverseW) * 0.5f * SCREEN_HEIGHT;
-    float screenZ = clip.z * inverseW;
-    return { { screenX, screenY, screenZ }, uv, clip.w };
+    float screenX = (v.pos.x * inverseW + 1.0f) * 0.5f * SCREEN_WIDTH;
+    float screenY = (1.0f - v.pos.y * inverseW) * 0.5f * SCREEN_HEIGHT;
+    float screenZ = v.pos.z * inverseW;
+    return { { screenX, screenY, screenZ }, v.uv, v.pos.w, v.light };
+}
+
+// the point a fraction t of the way from a to b
+static ClipVertex lerp(const ClipVertex& a, const ClipVertex& b, float t) {
+    auto mix = [t](float x, float y) { return x + t * (y - x); };
+    return {
+        { mix(a.pos.x, b.pos.x), mix(a.pos.y, b.pos.y), mix(a.pos.z, b.pos.z), mix(a.pos.w, b.pos.w) },
+        { mix(a.uv.x, b.uv.x), mix(a.uv.y, b.uv.y) },
+        mix(a.light, b.light)
+    };
 }
 
 void clipAndDrawTriangle(std::vector<uint32_t>& pixelBuffer, std::vector<float>& depthBuffer,
     const Vertex& vertexA, const Vertex& vertexB, const Vertex& vertexC,
     const Mat4& mvp, const Texture& texture) {
-    // put our vertices into clip space
-    Vec4 clipA = transformToClipSpace(vertexA, mvp);
-    Vec4 clipB = transformToClipSpace(vertexB, mvp);
-    Vec4 clipC = transformToClipSpace(vertexC, mvp);
+    const ClipVertex in[3] = {
+        { transformToClipSpace(vertexA, mvp), vertexA.uv, vertexA.light },
+        { transformToClipSpace(vertexB, mvp), vertexB.uv, vertexB.light },
+        { transformToClipSpace(vertexC, mvp), vertexC.uv, vertexC.light }
+    };
+    const float nearPlane = 0.1f;
 
-    // establish our near plane and determine if our vertices are in front of the near place
-    const float near = 0.1f;
+    // walk the three edges, keeping what's in front of the near plane
+    ClipVertex out[4];
+    int count = 0;
+    for (int i = 0; i < 3; i++) {
+        const ClipVertex& current = in[i];
+        const ClipVertex& next = in[(i + 1) % 3];
+        bool currentInside = current.pos.w > nearPlane;
+        bool nextInside = next.pos.w > nearPlane;
 
-    bool inA = clipA.w > near;
-    bool inB = clipB.w > near;
-    bool inC = clipC.w > near;
-
-    // checks how many vertices are in front the near plane
-    int insideCount = (int)inA + (int)inB + (int)inC;
-
-    // if there are none, we're done! we don't need to do anything else
-    if (insideCount == 0) return;
-
-    // essentially calculate screen coordinates for all clip vertices
-    if (insideCount == 3) {
-        Vertex sA = clipSpaceToScreen(clipA, vertexA.uv);
-        Vertex sB = clipSpaceToScreen(clipB, vertexB.uv);
-        Vertex sC = clipSpaceToScreen(clipC, vertexC.uv);
-
-        if (isBackFacing(sA, sB, sC)) return;
-
-        drawTriangle(pixelBuffer, depthBuffer, sA, sB, sC, texture);
-        return;
+        if (currentInside) out[count++] = current;
+        if (currentInside != nextInside) {
+            float t = (current.pos.w - nearPlane) / (current.pos.w - next.pos.w);
+            out[count++] = lerp(current, next, t);
+        }
     }
 
-    // helper lambda to find the intersection point of an edge with the near plane
-    auto clipEdge = [&](const Vec4& inside, const Vec4& outside,
-        const Vec2& uvIn, const Vec2& uvOut) -> std::pair<Vec4, Vec2> {
-            float t = (inside.w - near) / (inside.w - outside.w);
-            Vec4 clipped = {
-                inside.x + t * (outside.x - inside.x),
-                inside.y + t * (outside.y - inside.y),
-                inside.z + t * (outside.z - inside.z),
-                inside.w + t * (outside.w - inside.w)
-            };
-            Vec2 uvClipped = {
-                uvIn.x + t * (uvOut.x - uvIn.x),
-                uvIn.y + t * (uvOut.y - uvIn.y)
-            };
-            return { clipped, uvClipped };
-        };
-
-    // handle one vertex being in front of the near plane
-    if (insideCount == 1) {
-        const Vec4* in1; const Vec2* uvIn1;
-        const Vec4* out1; const Vec2* uvOut1;
-        const Vec4* out2; const Vec2* uvOut2;
-
-        // essentially assign our in and out near plane vectors according to which 
-        // vertex is in front of the near plane
-        if (inA) { 
-            in1 = &clipA; 
-            uvIn1 = &vertexA.uv; 
-            out1 = &clipB; 
-            uvOut1 = &vertexB.uv; 
-            out2 = &clipC; 
-            uvOut2 = &vertexC.uv; 
-        }
-        else if (inB) { 
-            in1 = &clipB; 
-            uvIn1 = &vertexB.uv; 
-            out1 = &clipA; 
-            uvOut1 = &vertexA.uv; 
-            out2 = &clipC; 
-            uvOut2 = &vertexC.uv; 
-        }
-        else { 
-            in1 = &clipC; 
-            uvIn1 = &vertexC.uv; 
-            out1 = &clipA; 
-            uvOut1 = &vertexA.uv; 
-            out2 = &clipB; 
-            uvOut2 = &vertexB.uv; 
-        }
-        
-        // assign vertices using our lerping lambda
-        auto [clip1, uv1] = clipEdge(*in1, *out1, *uvIn1, *uvOut1);
-        auto [clip2, uv2] = clipEdge(*in1, *out2, *uvIn1, *uvOut2);
-
-        // finally draw it for this test case
-
-        Vertex sIn1 = clipSpaceToScreen(*in1, *uvIn1);
-        Vertex sClip1 = clipSpaceToScreen(clip1, uv1);
-        Vertex sClip2 = clipSpaceToScreen(clip2, uv2);
-
-        if (isBackFacing(sIn1, sClip1, sClip2)) return;
-
-        drawTriangle(pixelBuffer, depthBuffer, sIn1, sClip1, sClip2, texture);
-        return;
-    }
-
-    // same thing as inside count being 1, but inside count being 2 instead
-    if (insideCount == 2) {
-        const Vec4* in1; const Vec2* uvIn1;
-        const Vec4* in2; const Vec2* uvIn2;
-        const Vec4* out1; const Vec2* uvOut1;
-
-        if (!inA) { 
-            out1 = &clipA; 
-            uvOut1 = &vertexA.uv; 
-            in1 = &clipB; 
-            uvIn1 = &vertexB.uv; 
-            in2 = &clipC; 
-            uvIn2 = &vertexC.uv; 
-        }
-        else if (!inB) { 
-            out1 = &clipB; 
-            uvOut1 = &vertexB.uv; 
-            in1 = &clipA; 
-            uvIn1 = &vertexA.uv; 
-            in2 = &clipC; 
-            uvIn2 = &vertexC.uv; 
-        }
-        else {
-            out1 = &clipC; 
-            uvOut1 = &vertexC.uv; 
-            in1 = &clipA; 
-            uvIn1 = &vertexA.uv; 
-            in2 = &clipB; 
-            uvIn2 = &vertexB.uv; 
-        }
-
-        auto [clip1, uv1] = clipEdge(*in1, *out1, *uvIn1, *uvOut1);
-        auto [clip2, uv2] = clipEdge(*in2, *out1, *uvIn2, *uvOut1);
-
-        Vertex sIn1 = clipSpaceToScreen(*in1, *uvIn1);
-        Vertex sIn2 = clipSpaceToScreen(*in2, *uvIn2);
-        Vertex sClip1 = clipSpaceToScreen(clip1, uv1);
-        Vertex sClip2 = clipSpaceToScreen(clip2, uv2);
-
-        if (!isBackFacing(sIn1, sIn2, sClip1))
-            drawTriangle(pixelBuffer, depthBuffer, sIn1, sIn2, sClip1, texture);
-
-        if (!isBackFacing(sIn2, sClip2, sClip1))
-            drawTriangle(pixelBuffer, depthBuffer, sIn2, sClip2, sClip1, texture);
+    // out now holds 0, 3 or 4 corners; draw them as a fan of triangles
+    for (int i = 1; i + 1 < count; i++) {
+        Vertex a = clipSpaceToScreen(out[0]);
+        Vertex b = clipSpaceToScreen(out[i]);
+        Vertex c = clipSpaceToScreen(out[i + 1]);
+        if (!isBackFacing(a, b, c))
+            drawTriangle(pixelBuffer, depthBuffer, a, b, c, texture);
     }
 }
 

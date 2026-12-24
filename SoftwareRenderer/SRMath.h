@@ -14,7 +14,7 @@ struct Vec3 { float x, y, z; };
 
 struct Vec4 { float x, y, z, w; };
 
-struct Vertex { Vec3 position; Vec2 uv; float w; };
+struct Vertex { Vec3 position; Vec2 uv; float w; float light; };
 
 struct ModelVertex { Vec3 position; Vec3 normal; Vec2 uv; };
 
